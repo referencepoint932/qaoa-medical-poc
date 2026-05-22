@@ -23,7 +23,7 @@ from tkinter import ttk
 import numpy as np
 
 # ── Import everything we need from the extended PoC ──────────────────
-from poc_4_diagnosis_qaoa_extended import (
+from diagnosis_qaoa_extended import (
     TRAIT_NAMES,
     SYMPTOM_NAMES,
     ILLNESS_NAMES,
@@ -107,7 +107,6 @@ class DiagnosisApp(tk.Tk):
         for i, v in enumerate(DEFAULT_SYMPTOMS):
             self.symptom_vars[i].set(v)
 
-        self.budget_var = tk.IntVar(value=D)
 
         self._build_ui()
 
@@ -214,16 +213,6 @@ class DiagnosisApp(tk.Tk):
                             variable=self.symptom_vars[i]).grid(
                                 row=r, column=c, sticky="w", pady=1, padx=(0, 10))
 
-        # ── Solver settings ──
-        opt_frame = ttk.LabelFrame(parent, text="  Solver Settings  ", padding=10)
-        opt_frame.pack(fill=tk.X, pady=(0, 10))
-
-        row = ttk.Frame(opt_frame)
-        row.pack(fill=tk.X, pady=2)
-        ttk.Label(row, text="Max diagnoses (D)", width=18, anchor="w").pack(side=tk.LEFT)
-        spin = ttk.Spinbox(row, from_=1, to=M, textvariable=self.budget_var,
-                           width=4, font=("Segoe UI", 10))
-        spin.pack(side=tk.LEFT)
 
         # ── Run button ──
         self.run_btn = ttk.Button(parent, text="▶  Run QAOA Diagnosis",
@@ -292,13 +281,12 @@ class DiagnosisApp(tk.Tk):
         self.update_idletasks()
 
         profile = self._build_profile()
-        budget  = self.budget_var.get()
 
         thread = threading.Thread(target=self._run_solver,
-                                  args=(profile, budget), daemon=True)
+                                  args=(profile,), daemon=True)
         thread.start()
 
-    def _run_solver(self, profile: np.ndarray, budget: int):
+    def _run_solver(self, profile: np.ndarray):
         """Runs solver in a background thread, posts results back to GUI."""
         try:
             scores = compute_compatibility_scores(profile, WEIGHT_MATRIX)
@@ -326,7 +314,7 @@ class DiagnosisApp(tk.Tk):
             bf_best_obj   = float("inf")
             bf_best_combo = []
             bf_all        = []
-            for combo in combinations(range(M), budget):
+            for combo in combinations(range(M), D):
                 bs = ["0"] * M
                 for k in combo:
                     bs[k] = "1"
@@ -352,7 +340,6 @@ class DiagnosisApp(tk.Tk):
                 "bf_best_obj": bf_best_obj,
                 "bf_all":      bf_all,
                 "probs":       probs,
-                "budget":      budget,
             })
         except Exception as exc:
             self.after(0, self._display_error, str(exc))
@@ -408,7 +395,7 @@ class DiagnosisApp(tk.Tk):
         y += 8
 
         # ── Section: Brute-Force Optimal ──
-        y = self._section(c, y, f"Brute-Force Optimal (D={r['budget']})")
+        y = self._section(c, y, f"Brute-Force Optimal (D={D})")
         for illness in r["bf_best"]:
             idx = ILLNESS_NAMES.index(illness)
             c.create_text(30, y, anchor="nw",
@@ -425,7 +412,7 @@ class DiagnosisApp(tk.Tk):
         y += 28
 
         # ── Section: All D-subsets ──
-        y = self._section(c, y, f"All D={r['budget']} Diagnosis Sets")
+        y = self._section(c, y, f"All D={D} Diagnosis Sets")
         for names, obj in r["bf_all"]:
             is_best = (names == r["bf_best"])
             marker  = " ◀ best" if is_best else ""
